@@ -90,7 +90,14 @@ function open(n: LiveNotification) {
     router.visit(n.url);
 }
 
-const ICONS = { comment: MessageSquare, mention: AtSign, assigned: UserCheck, project_member: FolderPlus, feed_member: Newspaper, task_deleted: Trash2 } as const;
+const ICONS = {
+    comment: MessageSquare,
+    mention: AtSign,
+    assigned: UserCheck,
+    project_member: FolderPlus,
+    feed_member: Newspaper,
+    task_deleted: Trash2,
+} as const;
 const icon = (n: LiveNotification) => ICONS[n.kind] ?? Bell;
 </script>
 
@@ -130,10 +137,15 @@ const icon = (n: LiveNotification) => ICONS[n.kind] ?? Bell;
                 </span>
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-semibold leading-snug text-ink">{{ n.message }}</p>
-                    <p v-if="n.excerpt" class="mt-1.5 line-clamp-3 break-words rounded-lg bg-app-hover px-2.5 py-1.5 text-[13px] leading-snug text-app-strong">
+                    <p
+                        v-if="n.excerpt"
+                        class="mt-1.5 line-clamp-3 break-words rounded-lg bg-app-hover px-2.5 py-1.5 text-[13px] leading-snug text-app-strong"
+                    >
                         {{ n.excerpt }}
                     </p>
-                    <span class="mt-1 inline-block text-sm font-bold text-brand-active">{{ n.excerpt ? $t('Voir le commentaire') : $t('Voir') }}</span>
+                    <span class="mt-1 inline-block text-sm font-bold text-brand-active">{{
+                        n.excerpt ? $t('Voir le commentaire') : $t('Voir')
+                    }}</span>
                 </div>
                 <button
                     type="button"
