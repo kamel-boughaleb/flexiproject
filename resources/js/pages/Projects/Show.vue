@@ -32,6 +32,7 @@ function openTask(id: number | null) {
     if (id) url.searchParams.set('task', String(id));
     else url.searchParams.delete('task');
     url.searchParams.delete('full');
+    url.searchParams.delete('comment');
     const only = id ? ['selectedTask', 'tasks', 'sidebarProjects'] : ['selectedTask'];
     router.get(url.pathname + url.search, {}, { only, preserveState: true, preserveScroll: true, replace: !id });
 }

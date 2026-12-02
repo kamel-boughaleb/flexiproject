@@ -6,6 +6,7 @@ use DOMDocument;
 use DOMElement;
 use DOMNode;
 use DOMXPath;
+use Illuminate\Support\Str;
 
 /**
  * Texte riche des descriptions et commentaires (HTML produit par l'éditeur Tiptap).
@@ -85,6 +86,12 @@ class RichText
         $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
         return trim(preg_replace("/\n{3,}/", "\n\n", $text));
+    }
+
+    /** Court extrait sur une ligne (bulles de notification). */
+    public static function excerpt(?string $html, int $limit = 160): string
+    {
+        return Str::limit(trim(preg_replace('/\s+/u', ' ', self::toText($html))), $limit);
     }
 
     /**

@@ -53,14 +53,14 @@ class TaskNotifier
      * @param  list<int>  $ids
      * @return list<int> les personnes prévenues
      */
-    public function mentioned(Task $task, User $actor, array $ids, string $html, bool $inComment): array
+    public function mentioned(Task $task, User $actor, array $ids, string $html, bool $inComment, ?int $commentId = null): array
     {
         $ids = array_diff($ids, [$actor->id]);
         if (! $ids) {
             return [];
         }
         $users = $task->project->members()->whereIn('users.id', $ids)->get();
-        Notification::send($users, new TaskMentioned($task, $actor, $html, $inComment));
+        Notification::send($users, new TaskMentioned($task, $actor, $html, $inComment, $commentId));
 
         return $users->modelKeys();
     }

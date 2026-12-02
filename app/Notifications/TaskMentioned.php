@@ -14,7 +14,7 @@ class TaskMentioned extends TaskNotification
 
     protected string $preference = 'mentions';
 
-    public function __construct(Task $task, User $actor, public string $html, public bool $inComment)
+    public function __construct(Task $task, User $actor, public string $html, public bool $inComment, public ?int $commentId = null)
     {
         parent::__construct($task, $actor);
     }
@@ -26,6 +26,17 @@ class TaskMentioned extends TaskNotification
             : ':name vous a mentionné dans la description de « :task »';
 
         return __($key, ['name' => $this->actor->name, 'task' => $this->task->title]);
+    }
+
+    /** Mention dans un commentaire : la bulle montre un extrait et mène jusqu'au commentaire. */
+    public function toArray(User $notifiable): array
+    {
+        $data = parent::toArray($notifiable);
+        if ($this->inComment && $this->commentId) {
+            $data += ['comment_id' => $this->commentId, 'excerpt' => RichText::excerpt($this->html)];
+        }
+
+        return $data;
     }
 
     protected function mail(MailMessage $mail): MailMessage

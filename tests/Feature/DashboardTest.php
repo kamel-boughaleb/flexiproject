@@ -134,6 +134,32 @@ class DashboardTest extends TestCase
         $this->actingAs($user)->get('/my-tasks')->assertInertia(fn (Assert $page) => $page->has('liveNotifications', 0));
     }
 
+    public function test_live_notification_for_new_comment_links_to_the_comment(): void
+    {
+        $user = User::factory()->create();
+        $alice = User::factory()->create(['name' => 'Alice']);
+        $bob = User::factory()->create();
+        $project = Project::factory()->create(['owner_id' => $alice->id]);
+        $project->members()->attach($user, ['role' => 'editor']);
+        $project->members()->attach($bob, ['role' => 'editor']);
+        $task = Task::factory()->in($project)->create(['assignee_id' => $user->id]);
+
+        $this->actingAs($alice)->post("/tasks/{$task->id}/comments", ['body' => '<p>Peux-tu   relire le <strong>devis</strong> ?</p>'])->assertRedirect();
+        $comment = $task->comments()->latest('id')->first();
+
+        // Le responsable de la tâche voit une bulle avec l'extrait et un lien jusqu'au commentaire.
+        $this->actingAs($user)->get('/my-tasks')->assertInertia(fn (Assert $page) => $page
+            ->has('liveNotifications', 1)
+            ->where('liveNotifications.0.kind', 'comment')
+            ->where('liveNotifications.0.actor.name', 'Alice')
+            ->where('liveNotifications.0.excerpt', 'Peux-tu relire le devis ?')
+            ->where('liveNotifications.0.url', "/projects/{$project->id}/list?task={$task->id}&comment={$comment->id}"));
+
+        // L'auteur du commentaire et les personnes qui ne participent pas à la tâche ne sont pas prévenus.
+        $this->actingAs($alice)->get('/my-tasks')->assertInertia(fn (Assert $page) => $page->has('liveNotifications', 0));
+        $this->actingAs($bob)->get('/my-tasks')->assertInertia(fn (Assert $page) => $page->has('liveNotifications', 0));
+    }
+
     public function test_assignment_date_is_recorded(): void
     {
         $this->wednesday();
