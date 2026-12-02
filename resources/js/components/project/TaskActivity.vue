@@ -3,7 +3,8 @@ import SegmentedControl from '@/components/design/SegmentedControl.vue';
 import RichContent from '@/components/editor/RichContent.vue';
 import { dateTime } from '@/lib/labels';
 import type { TaskDetail } from '@/types';
-import { computed, ref } from 'vue';
+import { router } from '@inertiajs/vue3';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import UserAvatar from './UserAvatar.vue';
 
 /**
@@ -25,6 +26,43 @@ const items = computed(() => {
     const changes = events.filter((e) => e.event.fields?.some((f) => NOTABLE.includes(f)));
     return [...comments, ...changes].sort((a, b) => a.at.localeCompare(b.at));
 });
+
+/**
+ * Lien vers un commentaire précis (bulle de notification, « ?comment=ID ») : on fait défiler jusqu'à lui
+ * et on le met en surbrillance une seconde, puis on retire le paramètre de l'adresse.
+ */
+const HIGHLIGHT_MS = 1000;
+const highlighted = ref<number | null>(null);
+let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+
+async function focusLinkedComment() {
+    const url = new URL(window.location.href);
+    const id = Number(url.searchParams.get('comment'));
+    if (!id || !props.task.comments.some((c) => c.id === id)) return;
+    url.searchParams.delete('comment');
+    window.history.replaceState(window.history.state, '', url);
+
+    filter.value = 'comments';
+    await nextTick();
+    const el = document.getElementById(`comment-${id}`);
+    if (!el) return;
+    const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+    highlighted.value = id;
+    clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => (highlighted.value = null), HIGHLIGHT_MS);
+}
+
+// Au montage de la fiche, et après chaque visite (la fiche peut déjà être ouverte quand on clique sur la bulle).
+let stopListening: (() => void) | undefined;
+onMounted(() => {
+    focusLinkedComment();
+    stopListening = router.on('navigate', () => setTimeout(focusLinkedComment));
+});
+onUnmounted(() => {
+    stopListening?.();
+    clearTimeout(highlightTimer);
+});
 </script>
 
 <template>
@@ -43,13 +81,16 @@ const items = computed(() => {
         </div>
         <ol class="space-y-3">
             <li v-for="item in items" :key="item.key" v-live="item.kind === 'comment' ? item.comment : item.key" class="rounded-lg">
-                <div v-if="item.kind === 'comment'" class="flex gap-2.5">
+                <div v-if="item.kind === 'comment'" :id="`comment-${item.comment.id}`" class="flex scroll-my-6 gap-2.5">
                     <UserAvatar :user="item.comment.user" size="md" />
                     <div class="min-w-0 flex-1">
                         <div class="mb-1 text-xs text-ink-soft">
                             <strong class="text-[13px] text-ink">{{ item.comment.user.name }}</strong> · {{ dateTime(item.comment.created_at) }}
                         </div>
-                        <div class="rounded-2xl rounded-tl-md bg-app-hover px-3.5 py-2.5">
+                        <div
+                            class="rounded-2xl rounded-tl-md px-3.5 py-2.5 transition-[background-color,box-shadow] duration-300"
+                            :class="highlighted === item.comment.id ? 'bg-brand-tint ring-2 ring-brand' : 'bg-app-hover'"
+                        >
                             <RichContent :html="item.comment.body" />
                         </div>
                     </div>

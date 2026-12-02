@@ -235,9 +235,11 @@ export interface FeedPost {
 /** Notification affichée en bulle à son arrivée (voir LiveToasts.vue). */
 export interface LiveNotification {
     id: string;
-    kind: 'mention' | 'assigned' | 'project_member' | 'feed_member' | 'task_deleted';
+    kind: 'comment' | 'mention' | 'assigned' | 'project_member' | 'feed_member' | 'task_deleted';
     message: string;
     url: string;
+    /** Extrait du commentaire (nouveau commentaire, ou mention dans un commentaire). */
+    excerpt: string | null;
     created_at: string;
     actor: MiniUser | null;
 }

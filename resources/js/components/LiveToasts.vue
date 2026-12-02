@@ -2,16 +2,20 @@
 import UserAvatar from '@/components/project/UserAvatar.vue';
 import type { LiveNotification, SharedData } from '@/types';
 import { router, usePage } from '@inertiajs/vue3';
-import { AtSign, Bell, FolderPlus, Newspaper, Trash2, UserCheck, X } from 'lucide-vue-next';
-import { onUnmounted, ref, watch } from 'vue';
+import { AtSign, Bell, FolderPlus, MessageSquare, Newspaper, Trash2, UserCheck, X } from 'lucide-vue-next';
+import { computed, onUnmounted, ref, watch } from 'vue';
 
 /**
- * Bulles de notification en bas à droite de l'écran : une mention, une tâche affectée ou supprimée, un ajout à un projet
- * ou à un fil d'actualité s'affichent 10 secondes dès que le rafraîchissement automatique les ramène,
- * avec l'avatar du collègue à l'origine et un lien vers l'élément. Chaque notification n'est montrée
- * qu'une fois (mémorisé sur cet appareil).
+ * Bulles de notification dès que le rafraîchissement automatique les ramène, avec l'avatar du collègue
+ * à l'origine et un lien vers l'élément. Chaque notification n'est montrée qu'une fois (mémorisé sur cet appareil).
+ * - En haut à droite, 15 secondes : un commentaire (ou une mention dans un commentaire) sur une tâche dont on fait
+ *   partie, avec un extrait. Un clic ouvre la tâche, fait défiler jusqu'au commentaire et le met en surbrillance.
+ * - En bas à droite, 10 secondes : une mention, une tâche affectée ou supprimée, un ajout à un projet ou à un fil.
  */
 const DURATION = 10_000;
+const COMMENT_DURATION = 15_000;
+const isComment = (n: LiveNotification) => !!n.excerpt;
+const duration = (n: LiveNotification) => (isComment(n) ? COMMENT_DURATION : DURATION);
 const SEEN_KEY = 'live-notifications-seen';
 
 const page = usePage<SharedData>();
@@ -50,10 +54,13 @@ watch(
         for (const n of [...(list ?? [])].reverse()) {
             if (seen.includes(n.id) || toasts.value.some((t) => t.id === n.id)) continue;
             remember(n.id);
-            toasts.value = [...toasts.value, n].slice(-4);
+            // Au plus 4 bulles par coin : la plus ancienne laisse sa place.
+            const same = toasts.value.filter((t) => isComment(t) === isComment(n));
+            if (same.length >= 4) dismiss(same[0].id);
+            toasts.value = [...toasts.value, n];
             timers.set(
                 n.id,
-                setTimeout(() => dismiss(n.id), DURATION),
+                setTimeout(() => dismiss(n.id), duration(n)),
             );
         }
     },
@@ -61,29 +68,48 @@ watch(
 );
 onUnmounted(() => timers.forEach(clearTimeout));
 
+/** Les commentaires en haut à droite (le plus récent en haut), le reste en bas à droite (le plus récent en bas). */
+const stacks = computed(() => [
+    {
+        key: 'top',
+        class: 'top-16 md:right-6',
+        enterFrom: '-translate-y-8 opacity-0',
+        items: toasts.value.filter(isComment).reverse(),
+    },
+    {
+        key: 'bottom',
+        class: 'bottom-20 md:bottom-6 md:right-6',
+        enterFrom: 'translate-y-8 opacity-0',
+        items: toasts.value.filter((t) => !isComment(t)),
+    },
+]);
+
 /** Un clic sur la bulle la ferme et ouvre l'élément concerné (tâche, commentaire, projet, fil). */
 function open(n: LiveNotification) {
     dismiss(n.id);
     router.visit(n.url);
 }
 
-const ICONS = { mention: AtSign, assigned: UserCheck, project_member: FolderPlus, feed_member: Newspaper, task_deleted: Trash2 } as const;
+const ICONS = { comment: MessageSquare, mention: AtSign, assigned: UserCheck, project_member: FolderPlus, feed_member: Newspaper, task_deleted: Trash2 } as const;
 const icon = (n: LiveNotification) => ICONS[n.kind] ?? Bell;
 </script>
 
 <template>
     <div
-        class="pointer-events-none fixed bottom-20 right-4 z-[45] flex w-[calc(100%-2rem)] max-w-sm flex-col items-end gap-2 md:bottom-6 md:right-6"
+        v-for="stack in stacks"
+        :key="stack.key"
+        class="pointer-events-none fixed right-4 z-[45] flex w-[calc(100%-2rem)] max-w-sm flex-col items-end gap-2"
+        :class="stack.class"
         aria-live="polite"
     >
         <TransitionGroup
             enter-active-class="transition duration-500 ease-out"
-            enter-from-class="translate-y-8 opacity-0"
+            :enter-from-class="stack.enterFrom"
             leave-active-class="transition duration-200 ease-in"
             leave-to-class="translate-x-4 opacity-0"
         >
             <div
-                v-for="n in toasts"
+                v-for="n in stack.items"
                 :key="n.id"
                 class="pointer-events-auto relative flex w-full cursor-pointer items-start gap-3 overflow-hidden rounded-2xl border border-app-border bg-background p-3 pr-9 shadow-hover transition hover:border-brand"
                 role="link"
@@ -104,7 +130,10 @@ const icon = (n: LiveNotification) => ICONS[n.kind] ?? Bell;
                 </span>
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-semibold leading-snug text-ink">{{ n.message }}</p>
-                    <span class="mt-1 inline-block text-sm font-bold text-brand-active">{{ $t('Voir') }}</span>
+                    <p v-if="n.excerpt" class="mt-1.5 line-clamp-3 break-words rounded-lg bg-app-hover px-2.5 py-1.5 text-[13px] leading-snug text-app-strong">
+                        {{ n.excerpt }}
+                    </p>
+                    <span class="mt-1 inline-block text-sm font-bold text-brand-active">{{ n.excerpt ? $t('Voir le commentaire') : $t('Voir') }}</span>
                 </div>
                 <button
                     type="button"
@@ -116,7 +145,7 @@ const icon = (n: LiveNotification) => ICONS[n.kind] ?? Bell;
                     <X class="size-4" />
                 </button>
                 <!-- Temps restant avant la fermeture automatique. -->
-                <span class="toast-timer absolute bottom-0 left-0 h-0.5 bg-brand" :style="{ animationDuration: `${DURATION}ms` }" />
+                <span class="toast-timer absolute bottom-0 left-0 h-0.5 bg-brand" :style="{ animationDuration: `${duration(n)}ms` }" />
             </div>
         </TransitionGroup>
     </div>

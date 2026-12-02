@@ -24,7 +24,7 @@ class CommentController extends Controller
 
         // Les personnes mentionnées reçoivent l'avis de mention à la place de l'avis de commentaire.
         $actor = $request->user();
-        $mentioned = $notifier->mentioned($task, $actor, RichText::mentionedIds($comment->body), $comment->body, inComment: true);
+        $mentioned = $notifier->mentioned($task, $actor, RichText::mentionedIds($comment->body), $comment->body, inComment: true, commentId: $comment->id);
         $notifier->commented($task, $comment, $actor, except: $mentioned);
 
         // L'auteur et les personnes mentionnées sont liés à la tâche ; les autres voient une bulle « +1 ».
