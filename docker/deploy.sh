@@ -36,6 +36,10 @@ main() {
     compose() { docker compose --project-directory "$docker_dir" "$@"; }
 
     mkdir -p "$app_dir/.deploy"
+    if [ "${1:-}" != --pulled ]; then
+        exec 9> "$app_dir/.deploy/lock"
+        flock 9
+    fi
     touch "$app_dir/.deploy/deploying"
     trap "rm -f '$app_dir/.deploy/deploying'" EXIT
 
