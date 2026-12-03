@@ -7,6 +7,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Notifications\DailyDigest;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -97,16 +98,22 @@ class SendDailyDigest extends Command
      */
     public static function newPostsFor(User $user): Collection
     {
-        return FeedPost::query()
-            ->whereIn('feed_id', $user->feeds()->select('feeds.id'))
-            ->where('created_at', '>=', now()->subHours(self::NEW_POST_HOURS))
-            ->where(fn ($q) => $q->whereNull('user_id')->orWhere('user_id', '!=', $user->id))
-            ->whereDoesntHave('readers', fn ($q) => $q->whereKey($user->id))
+        return self::newPostsQuery($user)
             ->with(['feed:id,name,color', 'user:id,name'])
             ->latest()
             ->latest('id')
             ->limit(self::MAX_POSTS)
             ->get();
+    }
+
+    /** Requête des actualités non vues (voir newPostsFor), aussi comptées pour l'animation d'accueil. */
+    public static function newPostsQuery(User $user): Builder
+    {
+        return FeedPost::query()
+            ->whereIn('feed_id', $user->feeds()->select('feeds.id'))
+            ->where('created_at', '>=', now()->subHours(self::NEW_POST_HOURS))
+            ->where(fn ($q) => $q->whereNull('user_id')->orWhere('user_id', '!=', $user->id))
+            ->whereDoesntHave('readers', fn ($q) => $q->whereKey($user->id));
     }
 
     public static function today(): string

@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Console\Commands\SendDailyDigest;
 use App\Models\Comment;
 use App\Models\FeedPost;
 use App\Models\Task;
+use App\Models\TaskFollower;
 use App\Models\User;
 use App\Support\BusinessDays;
 use App\Support\RichText;
@@ -50,7 +52,13 @@ class DashboardController extends Controller
             'mentions' => $this->mentions($user, $now),
             // Temporaire, pour les essais : l'animation est rejouée à chaque chargement complet de la page
             // (F5, ouverture directe), mais pas lors des rafraîchissements automatiques ni de la navigation interne.
-            'intro' => $firstToday || ! $request->header('X-Inertia'),
+            'intro' => $intro = $firstToday || ! $request->header('X-Inertia'),
+            // Chiffres du résumé animé de l'accueil (seulement quand l'animation est jouée).
+            'recap' => $intro ? [
+                'overdue' => $alertTasks->filter(fn (Task $task) => $task->due_date?->format('Y-m-d') < $now->toDateString())->count(),
+                'comments' => TaskFollower::newCommentsFor($user),
+                'posts' => SendDailyDigest::newPostsQuery($user)->count(),
+            ] : null,
         ]);
     }
 
