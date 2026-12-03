@@ -19,7 +19,7 @@ class TaskFollower extends Model
 
     protected $primaryKey = null;
 
-    protected $fillable = ['task_id', 'user_id', 'unread'];
+    protected $fillable = ['task_id', 'user_id', 'unread', 'seen_at'];
 
     /**
      * Lie des collaborateurs à la tâche (seulement les membres du projet ; ceux déjà liés restent tels quels).
@@ -35,7 +35,7 @@ class TaskFollower extends Model
         $ids = $task->project->members()->whereIn('users.id', $ids)->pluck('users.id');
         $now = now();
         static::query()->insertOrIgnore($ids->map(fn ($id) => [
-            'task_id' => $task->id, 'user_id' => $id, 'unread' => 0, 'created_at' => $now, 'updated_at' => $now,
+            'task_id' => $task->id, 'user_id' => $id, 'unread' => 0, 'seen_at' => $now, 'created_at' => $now, 'updated_at' => $now,
         ])->all());
     }
 
@@ -51,7 +51,19 @@ class TaskFollower extends Model
     public static function seen(int $taskId, User $user): void
     {
         static::query()->where('task_id', $taskId)->where('user_id', $user->id)->where('unread', '>', 0)
-            ->update(['unread' => 0, 'updated_at' => now()]);
+            ->update(['unread' => 0, 'seen_at' => now(), 'updated_at' => now()]);
+    }
+
+    /** Commentaires des collègues postés sur les tâches de l'utilisateur depuis sa dernière ouverture de chacune. */
+    public static function newCommentsFor(User $user): int
+    {
+        return Comment::query()
+            ->join('task_user', 'task_user.task_id', '=', 'comments.task_id')
+            ->where('task_user.user_id', $user->id)
+            ->where('task_user.unread', '>', 0)
+            ->where('comments.user_id', '!=', $user->id)
+            ->whereRaw('comments.created_at >= coalesce(task_user.seen_at, task_user.created_at)')
+            ->count();
     }
 
     /** Identifiants des collaborateurs liés à la tâche. */

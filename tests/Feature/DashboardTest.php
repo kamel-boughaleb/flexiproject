@@ -6,6 +6,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Comment;
 use App\Models\Project;
 use App\Models\Task;
+use App\Models\TaskFollower;
 use App\Models\User;
 use App\Notifications\TaskUpdated;
 use App\Support\BusinessDays;
@@ -102,6 +103,29 @@ class DashboardTest extends TestCase
 
         $this->travelTo(Carbon::parse('2026-11-26 08:00', 'Europe/Paris'));
         $this->actingAs($user->fresh())->get('/dashboard', $inertia)->assertJsonPath('props.intro', true);
+    }
+
+    public function test_recap_counts_overdue_tasks_and_new_comments(): void
+    {
+        $user = User::factory()->create();
+        $alice = User::factory()->create();
+        $project = Project::factory()->create(['owner_id' => $user->id]);
+        $project->members()->attach($alice, ['role' => 'editor']);
+        Task::factory()->in($project)->create(['assignee_id' => $user->id, 'due_date' => now()->subDays(2)->toDateString()]);
+        $task = Task::factory()->in($project)->create(['assignee_id' => $user->id, 'due_date' => null]);
+        TaskFollower::link($task, [$user->id]);
+
+        $this->actingAs($alice)->post(route('comments.store', $task), ['body' => '<p>Un</p>']);
+        $this->actingAs($alice)->post(route('comments.store', $task), ['body' => '<p>Deux</p>']);
+
+        $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+            ->where('recap.overdue', 1)
+            ->where('recap.comments', 2)
+            ->where('recap.posts', 0));
+
+        // Tâche ouverte : ses commentaires ne comptent plus.
+        $this->actingAs($user)->get(route('projects.view', ['project' => $project, 'view' => 'list', 'task' => $task->id]));
+        $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('recap.comments', 0));
     }
 
     public function test_live_notifications_for_mentions_assignments_and_new_projects(): void

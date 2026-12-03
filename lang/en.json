@@ -625,7 +625,6 @@
     ":count nouvelle actualité|:count nouvelles actualités": ":count new post|:count new posts",
     "Aujourd'hui, rien d'urgent. Belle journée !": "Nothing urgent today. Have a great day!",
     "et": "and",
-    "Aujourd'hui tu as :list.": "Today you have :list.",
     "Hello :name !": "Hello :name!",
     "Cliquez pour continuer": "Click to continue",
     "Membres du fil": "Feed members",
@@ -665,5 +664,9 @@
     "Toute l'équipe fait déjà partie du projet.": "The whole team is already in the project.",
     "Épingler": "Pin",
     "Désépingler": "Unpin",
-    "Épinglé": "Pinned"
+    "Épinglé": "Pinned",
+    "tâche en retard|tâches en retard": "overdue task|overdue tasks",
+    "commentaire sur des tâches|commentaires sur des tâches": "comment on your tasks|comments on your tasks",
+    "nouvelle actualité|nouvelles actualités": "new post|new posts",
+    "Aujourd'hui tu as :": "Today you have:"
 }

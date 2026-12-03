@@ -3,12 +3,12 @@ import UnreadBadge from '@/components/UnreadBadge.vue';
 import ProjectAvatar from '@/components/project/ProjectAvatar.vue';
 import UserAvatar from '@/components/project/UserAvatar.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { t, tc } from '@/lib/i18n';
+import { tc } from '@/lib/i18n';
 import { dateTime, dueLabel } from '@/lib/labels';
 import type { FeedBadge, MiniUser, ProjectBadge, SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import { AlertTriangle, AtSign, Newspaper, Paperclip } from 'lucide-vue-next';
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 
 type LatestPost = {
     id: number;
@@ -45,48 +45,48 @@ const props = defineProps<{
     mentions: Mention[];
     /** Première ouverture de l'accueil de la journée : animation d'accueil. */
     intro: boolean;
+    /** Chiffres du résumé animé (seulement avec l'animation). */
+    recap: { overdue: number; comments: number; posts: number } | null;
 }>();
 
 const user = usePage<SharedData>().props.auth.user;
 const firstName = user.name.split(' ')[0];
 
 /*
- * Animation du matin :
- *  1. « Hello X ! » apparaît au centre de l'écran ;
- *  2. le titre remonte à sa place ;
- *  3. le résumé de la journée s'affiche au centre ;
- *  4. quelques secondes après (ou au clic), le résumé disparaît et les blocs apparaissent un à un.
+ * Animation d'accueil :
+ *  1. « Hello X ! » apparaît au centre de l'écran, puis s'efface ;
+ *  2. s'il y a quelque chose à signaler (tâches en retard, nouveaux commentaires, nouvelles actualités),
+ *     un résumé s'affiche avec des chiffres qui défilent, reste 3 secondes, puis laisse place à l'accueil ;
+ *     sinon, l'accueil s'affiche directement. Un clic passe l'animation.
  */
-type Phase = 'hello' | 'title' | 'recap' | 'done';
+type Phase = 'hello' | 'recap' | 'done';
 const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const phase = ref<Phase>(props.intro && !reduceMotion ? 'hello' : 'done');
-const titleEl = ref<HTMLElement | null>(null);
-const helloEl = ref<HTMLElement | null>(null);
-const helloBox = ref<{ left: number; top: number } | null>(null);
+const helloShown = ref(false);
 const timers: ReturnType<typeof setTimeout>[] = [];
 const later = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
 
-const overdueCount = computed(() => props.alertTasks.filter((t) => t.overdue).length);
-const urgentCount = computed(() => props.alertTasks.filter((t) => !t.overdue).length);
-const todayPosts = computed(() => props.posts.filter((p) => p.published_on === new Date().toLocaleDateString('sv-SE')).length);
-const recap = computed(() => {
-    const parts = [
-        overdueCount.value ? tc(':count tâche en retard|:count tâches en retard', overdueCount.value) : null,
-        urgentCount.value ? tc(':count tâche à finir|:count tâches à finir', urgentCount.value) : null,
-        props.mentions.length ? tc(':count commentaire à consulter|:count commentaires à consulter', props.mentions.length) : null,
-        todayPosts.value ? tc(':count nouvelle actualité|:count nouvelles actualités', todayPosts.value) : null,
-    ].filter((p): p is string => !!p);
-    if (!parts.length) return t("Aujourd'hui, rien d'urgent. Belle journée !");
-    const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${t('et')} ${parts[parts.length - 1]}` : parts[0];
-    return t("Aujourd'hui tu as :list.", { list });
-});
+/** Lignes du résumé : seulement ce qui n'est pas à zéro. */
+const recapLines = computed(() =>
+    [
+        { key: 'overdue', count: props.recap?.overdue ?? 0, label: (n: number) => tc('tâche en retard|tâches en retard', n) },
+        { key: 'comments', count: props.recap?.comments ?? 0, label: (n: number) => tc('commentaire sur des tâches|commentaires sur des tâches', n) },
+        { key: 'posts', count: props.recap?.posts ?? 0, label: (n: number) => tc('nouvelle actualité|nouvelles actualités', n) },
+    ].filter((l) => l.count > 0),
+);
 
-/** Décalage du titre centré (et agrandi) par rapport à sa place définitive dans la page. */
-function centerTransform(scale: number) {
-    const r = titleEl.value!.getBoundingClientRect();
-    const dx = window.innerWidth / 2 - (r.left + r.width / 2);
-    const dy = window.innerHeight / 2 - (r.top + r.height / 2) - 40;
-    return `translate(${dx}px, ${dy}px) scale(${scale})`;
+/** Chiffres affichés pendant le défilement (0 → valeur réelle, très vite). */
+const shown = ref<Record<string, number>>({});
+const COUNT_MS = 900;
+function countUp() {
+    const start = performance.now();
+    const step = (now: number) => {
+        const p = Math.min(1, (now - start) / COUNT_MS);
+        const eased = 1 - Math.pow(1 - p, 3);
+        shown.value = Object.fromEntries(recapLines.value.map((l) => [l.key, Math.round(l.count * eased)]));
+        if (p < 1 && phase.value === 'recap') requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
 }
 
 function finishIntro() {
@@ -97,27 +97,15 @@ function finishIntro() {
 
 onMounted(() => {
     if (phase.value === 'done') return;
-    const r = titleEl.value!.getBoundingClientRect();
-    helloBox.value = { left: r.left, top: r.top };
-    nextTick(() => {
-        const el = helloEl.value!;
-        // Transitions CSS sur des styles en ligne (plutôt que deux animations Web superposées, mal gérées par
-        // certains navigateurs) : le titre reste à sa place une fois arrivé, jusqu'à la fin de l'intro.
-        const center = centerTransform(2);
-        el.style.transform = centerTransform(1.6);
-        el.style.opacity = '0';
-        void el.offsetWidth;
-        el.style.transition = 'opacity .5s cubic-bezier(.2,.7,.2,1), transform .5s cubic-bezier(.2,.7,.2,1)';
-        el.style.transform = center;
-        el.style.opacity = '1';
-        // Durées : « Hello » 1 s, remontée du titre 0,6 s, résumé 4 s.
-        later(1000, () => {
-            phase.value = 'title';
-            el.style.transition = 'transform .6s cubic-bezier(.6,0,.2,1)';
-            el.style.transform = 'translate(0, 0) scale(1)';
-        });
-        later(1600, () => (phase.value = 'recap'));
-        later(5600, finishIntro);
+    // « Hello » : apparition 0,5 s, affiché 1 s en tout, puis s'efface en 0,4 s.
+    helloShown.value = true;
+    later(1000, () => (helloShown.value = false));
+    later(1400, () => {
+        if (!recapLines.value.length) return finishIntro();
+        phase.value = 'recap';
+        countUp();
+        // Défilement des chiffres, puis 3 s à l'écran.
+        later(COUNT_MS + 3000, finishIntro);
     });
 });
 onUnmounted(() => timers.forEach(clearTimeout));
@@ -130,7 +118,7 @@ const enter = (i: number) => ({ animationDelay: `${i * 120}ms` });
     <Head :title="$t('Accueil')" />
     <AppLayout>
         <div class="w-full max-w-6xl p-6">
-            <h1 ref="titleEl" class="w-fit text-2xl font-semibold" :class="{ invisible: phase !== 'done' }">
+            <h1 class="w-fit text-2xl font-semibold" :class="{ invisible: phase !== 'done' }">
                 {{ $t('Hello :name !', { name: firstName }) }}
             </h1>
 
@@ -228,19 +216,33 @@ const enter = (i: number) => ({ animationDelay: `${i * 120}ms` });
         <!-- Animation du matin (première ouverture de la journée) ; un clic la passe. -->
         <Transition leave-active-class="transition-opacity duration-500" leave-to-class="opacity-0">
             <div v-if="phase !== 'done'" class="fixed inset-0 z-50 cursor-pointer bg-background" @click="finishIntro">
-                <h1
-                    v-if="helloBox"
-                    ref="helloEl"
-                    class="pointer-events-none fixed w-fit origin-center whitespace-nowrap text-2xl font-semibold"
-                    :style="{ left: `${helloBox.left}px`, top: `${helloBox.top}px` }"
+                <Transition
+                    enter-active-class="transition duration-500 ease-out"
+                    enter-from-class="scale-90 opacity-0"
+                    leave-active-class="transition duration-400 ease-in"
+                    leave-to-class="scale-105 opacity-0"
                 >
-                    {{ $t('Hello :name !', { name: firstName }) }}
-                </h1>
-                <Transition enter-active-class="transition duration-700 ease-out" enter-from-class="translate-y-4 opacity-0">
-                    <div v-if="phase === 'recap'" class="flex h-full items-center justify-center p-8">
-                        <div class="max-w-2xl text-center">
-                            <p class="text-2xl font-semibold leading-snug text-ink sm:text-3xl">{{ recap }}</p>
-                            <p class="mt-6 text-sm text-ink-soft">{{ $t('Cliquez pour continuer') }}</p>
+                    <div v-if="helloShown" class="pointer-events-none flex h-full items-center justify-center p-8">
+                        <h1 class="text-center text-5xl font-semibold">{{ $t('Hello :name !', { name: firstName }) }}</h1>
+                    </div>
+                </Transition>
+                <Transition enter-active-class="transition duration-500 ease-out" enter-from-class="translate-y-4 opacity-0">
+                    <div v-if="phase === 'recap'" class="absolute inset-0 flex items-center justify-center p-8">
+                        <div class="text-left">
+                            <p class="text-2xl font-semibold text-ink-soft sm:text-3xl">{{ $t("Aujourd'hui tu as :") }}</p>
+                            <ul class="mt-5 space-y-3">
+                                <li
+                                    v-for="l in recapLines"
+                                    :key="l.key"
+                                    class="flex items-baseline gap-4 text-2xl font-semibold text-ink sm:text-3xl"
+                                >
+                                    <span class="min-w-[2ch] text-right text-5xl font-bold tabular-nums text-brand-active sm:text-6xl">{{
+                                        shown[l.key] ?? 0
+                                    }}</span>
+                                    <span>{{ l.label(l.count) }}</span>
+                                </li>
+                            </ul>
+                            <p class="mt-8 text-sm text-ink-soft">{{ $t('Cliquez pour continuer') }}</p>
                         </div>
                     </div>
                 </Transition>
