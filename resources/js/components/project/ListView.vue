@@ -259,7 +259,6 @@ const filterCount = computed(() => [hideDone.value, onlyMine.value, onlyLate.val
                             >
                                 {{ group.name }}
                             </button>
-                            <span class="text-xs font-semibold text-ink-soft">{{ group.tasks.length }}</span>
                         </div>
                         <template v-if="!collapsed[group.key] && !draggingSection">
                             <div
