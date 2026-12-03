@@ -167,4 +167,43 @@ class UserCommandsTest extends TestCase
             ->expectsOutputToContain('sans-projet@flexilivre.com')
             ->assertSuccessful();
     }
+
+    public function test_update_password_with_arguments(): void
+    {
+        $user = User::factory()->create(['email' => 'test@flexilivre.com']);
+
+        $this->artisan('update-password', ['email' => 'TEST@flexilivre.com', 'password' => 'nouveau123'])
+            ->expectsOutputToContain('Mot de passe de')
+            ->assertSuccessful();
+
+        $this->assertTrue(Hash::check('nouveau123', $user->fresh()->password));
+    }
+
+    public function test_update_password_prompts_and_confirms(): void
+    {
+        $user = User::factory()->create(['email' => 'test@flexilivre.com']);
+
+        $this->artisan('update-password')
+            ->expectsQuestion('Adresse e-mail de l\'utilisateur', 'test@flexilivre.com')
+            ->expectsQuestion('Nouveau mot de passe (8 caractères minimum)', 'motdepasse')
+            ->expectsQuestion('Confirmez le mot de passe', 'motdepasse')
+            ->assertSuccessful();
+
+        $this->assertTrue(Hash::check('motdepasse', $user->fresh()->password));
+    }
+
+    public function test_update_password_rejects_mismatch_short_password_and_unknown_user(): void
+    {
+        $user = User::factory()->create(['email' => 'test@flexilivre.com']);
+        $before = $user->password;
+
+        $this->artisan('update-password', ['email' => 'test@flexilivre.com'])
+            ->expectsQuestion('Nouveau mot de passe (8 caractères minimum)', 'motdepasse')
+            ->expectsQuestion('Confirmez le mot de passe', 'autrechose')
+            ->assertFailed();
+        $this->artisan('update-password', ['email' => 'test@flexilivre.com', 'password' => 'court'])->assertFailed();
+        $this->artisan('update-password', ['email' => 'inconnu@flexilivre.com', 'password' => 'nouveau123'])->assertFailed();
+
+        $this->assertSame($before, $user->fresh()->password);
+    }
 }
