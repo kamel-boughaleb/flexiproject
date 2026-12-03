@@ -2,9 +2,10 @@
 import SegmentedControl from '@/components/design/SegmentedControl.vue';
 import RichContent from '@/components/editor/RichContent.vue';
 import { dateTime } from '@/lib/labels';
-import type { TaskDetail } from '@/types';
-import { router } from '@inertiajs/vue3';
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { reveal } from '@/lib/reveal';
+import type { SharedData, TaskDetail } from '@/types';
+import { router, usePage } from '@inertiajs/vue3';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import UserAvatar from './UserAvatar.vue';
 
 /**
@@ -39,19 +40,38 @@ async function focusLinkedComment() {
     const url = new URL(window.location.href);
     const id = Number(url.searchParams.get('comment'));
     if (!id || !props.task.comments.some((c) => c.id === id)) return;
+    // Retiré aussi de l'adresse connue d'Inertia, sinon le rafraîchissement automatique le remettrait.
     url.searchParams.delete('comment');
-    window.history.replaceState(window.history.state, '', url);
+    router.replace({ url: url.pathname + url.search, preserveScroll: true, preserveState: true });
 
     filter.value = 'comments';
     await nextTick();
     const el = document.getElementById(`comment-${id}`);
     if (!el) return;
-    const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+    reveal(el, 'center');
     highlighted.value = id;
     clearTimeout(highlightTimer);
     highlightTimer = setTimeout(() => (highlighted.value = null), HIGHLIGHT_MS);
 }
+
+/**
+ * Commentaire que l'on vient d'envoyer : on fait défiler pour le voir en entier (il arrive en bas du fil).
+ * Les commentaires des autres, ramenés par le rafraîchissement automatique, ne font pas bouger l'affichage.
+ */
+const me = usePage<SharedData>().props.auth.user;
+watch(
+    () => [props.task.id, props.task.comments.map((c) => c.id)] as const,
+    async ([taskId, ids], [oldTaskId, oldIds]) => {
+        if (taskId !== oldTaskId) return;
+        const added = props.task.comments.filter((c) => !oldIds.includes(c.id) && c.user?.id === me.id);
+        const last = added.at(-1);
+        if (!last || !ids.includes(last.id)) return;
+        filter.value = 'comments';
+        await nextTick();
+        const el = document.getElementById(`comment-${last.id}`);
+        if (el) reveal(el, 'end');
+    },
+);
 
 // Au montage de la fiche, et après chaque visite (la fiche peut déjà être ouverte quand on clique sur la bulle).
 let stopListening: (() => void) | undefined;
@@ -81,7 +101,7 @@ onUnmounted(() => {
         </div>
         <ol class="space-y-3">
             <li v-for="item in items" :key="item.key" v-live="item.kind === 'comment' ? item.comment : item.key" class="rounded-lg">
-                <div v-if="item.kind === 'comment'" :id="`comment-${item.comment.id}`" class="flex scroll-my-6 gap-2.5">
+                <div v-if="item.kind === 'comment'" :id="`comment-${item.comment.id}`" class="flex gap-2.5">
                     <UserAvatar :user="item.comment.user" size="md" />
                     <div class="min-w-0 flex-1">
                         <div class="mb-1 text-xs text-ink-soft">
