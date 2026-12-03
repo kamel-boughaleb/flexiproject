@@ -1,4 +1,4 @@
-FROM php:8.4-fpm AS base
+FROM php:8.4-fpm-trixie AS base
 
 ARG UID
 ARG GID
@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.8 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /app
 
@@ -51,50 +51,19 @@ COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
 EXPOSE 8000
 
+USER ${CONTAINER_USER}
+
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
 
 
 FROM base AS dev
 
+USER root
+
 RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y nodejs \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
-
-USER ${CONTAINER_USER}
-
-
-FROM base AS vendor
-
-ENV COMPOSER_ALLOW_SUPERUSER=1
-
-COPY composer.json composer.lock ./
-RUN composer install --no-dev --no-interaction --prefer-dist --no-scripts --no-autoloader
-
-COPY . .
-RUN composer dump-autoload --no-dev --optimize --no-scripts
-
-
-FROM node:22-slim AS assets
-
-WORKDIR /app
-
-COPY package.json package-lock.json ./
-RUN npm ci
-
-COPY . .
-COPY --from=vendor /app/vendor/tightenco/ziggy vendor/tightenco/ziggy
-RUN cp .env.example .env && npm run build
-
-
-FROM base AS prod
-
-COPY . .
-COPY --from=vendor /app/vendor vendor
-COPY --from=assets /app/public/build public/build
-
-RUN mkdir -p storage bootstrap/cache \
-    && chown -R ${CONTAINER_USER}:${CONTAINER_USER} storage bootstrap/cache
 
 USER ${CONTAINER_USER}

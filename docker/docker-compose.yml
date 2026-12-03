@@ -21,8 +21,7 @@ x-app: &app
     DB_USERNAME: ${FLEXIPROJECT_MARIADB_USER}
     DB_PASSWORD: ${FLEXIPROJECT_MARIADB_PASSWORD}
   volumes:
-    - ../.env:/app/.env
-    - ../storage:/app/storage
+    - ..:/app
   logging: *logging
   depends_on:
     - db
@@ -33,13 +32,15 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
-      target: prod
+      target: base
       args:
         UID: ${UID}
         GID: ${GID}
         CONTAINER_USER: ${CONTAINER_USER}
     container_name: ${FLEXIPROJECT_HOSTNAME}
     hostname: ${FLEXIPROJECT_HOSTNAME}
+    expose:
+      - "8000"
     networks:
       internal:
         ipv4_address: ${INTERNAL_FLEXIPROJECT_APP_IP}
@@ -52,6 +53,30 @@ services:
     profiles:
       - cli
     entrypoint: []
+    networks:
+      - internal
+
+  composer:
+    image: flexiproject-app
+    profiles:
+      - build
+    entrypoint: ["composer"]
+    volumes:
+      - ..:/app
+    networks:
+      - internal
+
+  node:
+    image: node:22-trixie-slim
+    profiles:
+      - build
+    user: "${UID}:${GID}"
+    working_dir: /app
+    entrypoint: ["npm"]
+    environment:
+      HOME: /tmp
+    volumes:
+      - ..:/app
     networks:
       - internal
 

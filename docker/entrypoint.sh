@@ -17,8 +17,6 @@ install_dependencies() {
     npm run build
 }
 
-# The prod image ships vendor/ and public/build; the dev image mounts the
-# working tree over /app and has to produce them itself.
 if [ "${INSTALL_DEPENDENCIES_ON_START:-0}" = 1 ]; then
     install_dependencies
 fi

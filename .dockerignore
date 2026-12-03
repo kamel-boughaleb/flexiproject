@@ -9,6 +9,7 @@
 .env.*
 !.env.example
 docker/docker-compose.override.yml
+.deploy
 
 node_modules
 vendor

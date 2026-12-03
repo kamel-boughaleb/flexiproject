@@ -1,5 +1,5 @@
 # Local development: cp docker/docker-compose.override.yml.example docker/docker-compose.override.yml
-# Mounts the working tree over the baked code and installs/builds on every start.
+# Builds the dev image (with node) and installs/builds on every start.
 
 services:
   app:
@@ -8,10 +8,6 @@ services:
     image: flexiproject-app-dev
     environment:
       INSTALL_DEPENDENCIES_ON_START: 1
-    volumes:
-      - ..:/app
 
   cli:
     image: flexiproject-app-dev
-    volumes:
-      - ..:/app
