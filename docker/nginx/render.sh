@@ -23,7 +23,7 @@ env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | tr -d '"' | tail -n 1; }
 
 REQUIRED_VARS=(
     FLEXIPROJECT_APP_DOMAIN
-    INTERNAL_FLEXIPROJECT_APP_IP
+    APP_HTTP_PORT
 )
 CERT_VARS=(
     FLEXIPROJECT_SSL_CERT

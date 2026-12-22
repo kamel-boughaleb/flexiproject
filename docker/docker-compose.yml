@@ -1,5 +1,5 @@
 # Pinned: the default would be this directory's name, "docker", shared by every other stack.
-name: flexiproject
+name: ${COMPOSE_PROJECT_NAME}
 
 x-logging: &logging
   driver: json-file
@@ -9,17 +9,14 @@ x-logging: &logging
     compress: "true"
 
 x-app: &app
-  image: flexiproject-app
+  image: ${APP_IMAGE}
   environment:
-    APP_ENV: ${FLEXIPROJECT_APP_ENV}
-    APP_DEBUG: ${FLEXIPROJECT_APP_DEBUG}
-    APP_URL: https://${FLEXIPROJECT_APP_DOMAIN}
     DB_CONNECTION: mariadb
     DB_HOST: db
     DB_PORT: 3306
-    DB_DATABASE: ${FLEXIPROJECT_MARIADB_DATABASE}
-    DB_USERNAME: ${FLEXIPROJECT_MARIADB_USER}
-    DB_PASSWORD: ${FLEXIPROJECT_MARIADB_PASSWORD}
+    DB_DATABASE: ${MARIADB_DATABASE}
+    DB_USERNAME: ${MARIADB_USER}
+    DB_PASSWORD: ${MARIADB_PASSWORD}
   volumes:
     - ..:/app
   logging: *logging
@@ -37,13 +34,10 @@ services:
         UID: ${UID}
         GID: ${GID}
         CONTAINER_USER: ${CONTAINER_USER}
-    container_name: ${FLEXIPROJECT_HOSTNAME}
-    hostname: ${FLEXIPROJECT_HOSTNAME}
     expose:
       - "8000"
-    networks:
-      internal:
-        ipv4_address: ${INTERNAL_FLEXIPROJECT_APP_IP}
+    ports:
+      - "127.0.0.1:${APP_HTTP_PORT}:8000"
     restart: unless-stopped
 
   # One-off commands outside the app container, which every deploy recreates:
@@ -53,18 +47,14 @@ services:
     profiles:
       - cli
     entrypoint: []
-    networks:
-      - internal
 
   composer:
-    image: flexiproject-app
+    image: ${APP_IMAGE}
     profiles:
       - build
     entrypoint: ["composer"]
     volumes:
       - ..:/app
-    networks:
-      - internal
 
   node:
     image: node:22-trixie-slim
@@ -77,35 +67,22 @@ services:
       HOME: /tmp
     volumes:
       - ..:/app
-    networks:
-      - internal
 
   db:
-    image: mariadb:lts
-    container_name: flexiproject_db
+    image: mariadb:11.8
+    command: ["--server-id=${MARIADB_SERVER_ID}", "--log-bin=mysql-bin", "--binlog-format=ROW", "--expire-logs-days=7"]
+    ports:
+      - "${TUNNEL_IP}:${DB_TUNNEL_PORT}:3306"
     restart: unless-stopped
     logging: *logging
     environment:
-      MARIADB_ROOT_PASSWORD: ${FLEXIPROJECT_MARIADB_ROOT_PASSWORD}
-      MARIADB_USER: ${FLEXIPROJECT_MARIADB_USER}
-      MARIADB_PASSWORD: ${FLEXIPROJECT_MARIADB_PASSWORD}
-      MARIADB_DATABASE: ${FLEXIPROJECT_MARIADB_DATABASE}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}
+      MARIADB_USER: ${MARIADB_USER}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD}
+      MARIADB_DATABASE: ${MARIADB_DATABASE}
     volumes:
       - db_data:/var/lib/mysql
-    networks:
-      internal:
-        ipv4_address: ${INTERNAL_FLEXIPROJECT_DB_IP}
-
-networks:
-  # Static IPs: the host nginx resolves its proxy_pass once, at start.
-  internal:
-    name: flexiproject_internal
-    driver: bridge
-    ipam:
-      config:
-        - subnet: ${INTERNAL_FLEXIPROJECT_SUBNET}
 
 volumes:
   db_data:
-    driver: local
-    name: flexiproject_db_data
+    name: ${COMPOSE_PROJECT_NAME}_db_data
