@@ -75,7 +75,7 @@ main() {
     compose run --rm node run build
 
     echo "==> start"
-    compose up -d
+    compose up -d db
     compose up -d --no-deps --force-recreate app
 
     echo "==> waiting for /up"
